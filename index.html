@@ -838,6 +838,73 @@ async function speakSpell(w){
   await speakPart(w.word,0.8);
 }
 
+/* ============ 答啱音效 CORRECT-ANSWER CHIME ============
+   Japanese quiz-show style 「叮噹叮噹」 (pin-pon, pin-pon): two bright
+   bell notes, played twice, synthesised with WebAudio so it works
+   offline in the single file with no audio asset to load.
+   Played on every correct answer EXCEPT random dictation （隨機背默）,
+   which deliberately stays quiet so it still feels like a real test. */
+var correctAudioCtx=null, correctAudioMaster=null;
+function playCorrectSound(fast){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return;
+    if(!correctAudioCtx) correctAudioCtx=new AC();
+    var ctx=correctAudioCtx;
+    if(ctx.state==='suspended'&&ctx.resume){
+      var p=ctx.resume(); if(p&&p.catch) p.catch(function(){});
+    }
+    /* fade out any chime still ringing (fast correct answers in the
+       60-second challenge) so chimes never pile up and clip */
+    if(correctAudioMaster){
+      try{
+        var old=correctAudioMaster, now0=ctx.currentTime;
+        old.gain.cancelScheduledValues(now0);
+        old.gain.setValueAtTime(old.gain.value,now0);
+        old.gain.linearRampToValueAtTime(0,now0+0.03);
+        setTimeout(function(){ try{ old.disconnect(); }catch(e){} },80);
+      }catch(e){}
+    }
+    var master=ctx.createGain(); master.gain.value=0.9;
+    master.connect(ctx.destination);
+    correctAudioMaster=master;
+    /* 叮 (E6) 噹 (C6), 叮 (E6) 噹 (C6, longer) — the challenge uses a
+       quicker tempo so the next question is not held up */
+    var gap=fast?0.11:0.16, pause=fast?0.13:0.22;
+    var notes=[
+      {f:1318.51,at:0,dur:0.30},
+      {f:1046.50,at:gap,dur:0.38},
+      {f:1318.51,at:gap+pause,dur:0.30},
+      {f:1046.50,at:gap*2+pause,dur:0.70}
+    ];
+    var t0=ctx.currentTime+0.02;
+    notes.forEach(function(n){
+      /* bell tone: sine fundamental + a quieter octave harmonic,
+         quick attack then a smooth exponential decay */
+      [[n.f,0.22],[n.f*2,0.06]].forEach(function(part){
+        var osc=ctx.createOscillator(), g=ctx.createGain();
+        osc.type='sine'; osc.frequency.value=part[0];
+        var start=t0+n.at;
+        g.gain.setValueAtTime(0.0001,start);
+        g.gain.exponentialRampToValueAtTime(part[1],start+0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001,start+n.dur);
+        osc.connect(g); g.connect(master);
+        osc.start(start); osc.stop(start+n.dur+0.05);
+      });
+    });
+  }catch(e){}
+}
+/* Chime first, then read the word once the 叮噹叮噹 has had its moment,
+   so the pronunciation is not talked over. If the child taps on to
+   something else in the meantime, stopSpeech() bumps the token and
+   the delayed reading is dropped instead of talking over the new card. */
+function celebrateCorrect(word){
+  stopSpeech();
+  var tok=speechSeqToken;
+  playCorrectSound(false);
+  setTimeout(function(){ if(tok===speechSeqToken) speak(word); },720);
+}
+
 /* ============ VOICE PICKER 揀聲 ============ */
 var VOICE_SAMPLE='Hello! I am your English teacher. There is a cat over there, and their house is near the tree. Can you hear me clearly?';
 var LANG_LABELS={'en-gb':'英式英文','en-us':'美式英文','en-au':'澳洲英文','en-ca':'加拿大英文','en-ie':'愛爾蘭英文','en-in':'印度英文','en-nz':'紐西蘭英文','en-za':'南非英文','en-hk':'香港英文','en-sg':'新加坡英文'};
@@ -1100,7 +1167,7 @@ document.getElementById('tryCheck').addEventListener('click',function(){
     fb.className='feedback good';
     document.getElementById('tryNext').classList.remove('hidden');
     document.getElementById('tryBack').textContent='⬅️ 返去閃卡睇下';
-    speak(fcTryWord.word);
+    celebrateCorrect(fcTryWord.word);   /* 叮噹叮噹 + 讀一次隻字 */
   }else{
     /* 串錯唔俾答案，要返去閃卡睇清楚先再試，唔可以靠估串啱 */
     fb.textContent='唔啱呀，唔緊要！返去閃卡睇清楚隻字，再撳「試下串」挑戰過啦。';
@@ -1215,10 +1282,10 @@ document.getElementById('learnedGoFlash').addEventListener('click',function(){ s
 document.getElementById('learnedSearch').addEventListener('input',renderLearned);
 
 /* ============ SPELLING ============ */
-var spDeck=[],spIdx=0,spScore=0,spWord=null,spPicked=[];
+var spDeck=[],spIdx=0,spScore=0,spWord=null,spPicked=[],spDone=false;
 function startSpellRound(){ var p=pool(); spDeck=sample(p,10); spIdx=0; spScore=0; document.getElementById('spScore').textContent='0'; nextSpell(); }
 function nextSpell(){
-  spWord=spDeck[spIdx]; spPicked=[];
+  spWord=spDeck[spIdx]; spPicked=[]; spDone=false;
   document.getElementById('spFeedback').textContent=''; document.getElementById('spFeedback').className='feedback';
   if(!spWord){ document.getElementById('spHint').textContent='未有生字可練習'; document.getElementById('spTiles').innerHTML=''; document.getElementById('spSlots').innerHTML=''; return; }
   document.getElementById('spRound').textContent='第 '+(spIdx+1)+' / '+spDeck.length+' 隻';
@@ -1244,21 +1311,23 @@ function renderSpell(){
     tiles.innerHTML=all.map(function(ch,i){ return '<button class="tile" data-i="'+i+'" data-ch="'+ch+'">'+ch.toUpperCase()+'</button>'; }).join('');
     tiles.dataset.forWord=spWord.word+spIdx;
     tiles.querySelectorAll('.tile').forEach(function(t){ t.addEventListener('click',function(){
-      if(spPicked.length>=spellTarget().length) return;
+      if(spDone||spPicked.length>=spellTarget().length) return;
       spPicked.push({ch:t.dataset.ch,el:t}); t.classList.add('used'); renderSpell();
     });});
   }
 }
 document.getElementById('spClear').addEventListener('click',function(){
+  if(spDone) return;
   spPicked.forEach(function(p){ p.el.classList.remove('used'); }); spPicked=[]; renderSpell();
 });
 document.getElementById('spCheck').addEventListener('click',function(){
-  if(!spWord) return;
+  if(!spWord||spDone) return;   /* one correct answer = one score + one 叮噹 */
   var ans=spPicked.map(function(p){return p.ch;}).join('');
   var fb=document.getElementById('spFeedback');
   if(ans.toLowerCase()===spellTarget().toLowerCase()){
+    spDone=true;
     fb.textContent='🎉 啱晒！串得好叻！ +10 分'; fb.className='feedback good';
-    spScore+=10; document.getElementById('spScore').textContent=spScore; addStars(1); markLearned(spWord); speak(spWord.word);
+    spScore+=10; document.getElementById('spScore').textContent=spScore; addStars(1); markLearned(spWord); celebrateCorrect(spWord.word);
   } else if(ans.length<spellTarget().length){ fb.textContent='仲未串完呀，繼續加油！'; fb.className='feedback bad'; }
   else { fb.textContent='唔啱呀，答案係「'+spWord.word+'」，再試下啦！'; fb.className='feedback bad'; speakSpell(spWord); }
 });
@@ -1299,10 +1368,10 @@ function nextQuiz(){
     b.addEventListener('click',function(){
       if(qzAnswered) return; qzAnswered=true;
       var fb=document.getElementById('qzFeedback');
-      if(o.word===qzWord.word){ b.classList.add('right'); fb.textContent='🎉 答啱喇！ +10 分'; fb.className='feedback good'; qzScore+=10; document.getElementById('qzScore').textContent=qzScore; addStars(1); markLearned(qzWord); }
+      if(o.word===qzWord.word){ b.classList.add('right'); fb.textContent='🎉 答啱喇！ +10 分'; fb.className='feedback good'; qzScore+=10; document.getElementById('qzScore').textContent=qzScore; addStars(1); markLearned(qzWord); celebrateCorrect(qzWord.word); }
       else { b.classList.add('wrong'); fb.textContent='唔啱呀，正確答案係「'+(enToZh?qzWord.meaning:qzWord.word)+'」'; fb.className='feedback bad';
-        box.querySelectorAll('.opt').forEach(function(x){ if((enToZh?x.textContent===qzWord.meaning:x.textContent===qzWord.word)) x.classList.add('right'); }); }
-      speak(qzWord.word);
+        box.querySelectorAll('.opt').forEach(function(x){ if((enToZh?x.textContent===qzWord.meaning:x.textContent===qzWord.word)) x.classList.add('right'); });
+        speak(qzWord.word); }
     });
     box.appendChild(b);
   });
@@ -1329,7 +1398,7 @@ function nextChallengeQ(){
     var b=document.createElement('button'); b.className='opt'; b.textContent=enToZh?o.meaning:o.word;
     b.addEventListener('click',function(){
       if(chAnswered||!chTimer) return; chAnswered=true;
-      if(o.word===chWord.word){ b.classList.add('right'); chScore+=10; document.getElementById('chScore').textContent=chScore; addStars(1); setTimeout(nextChallengeQ,350); }
+      if(o.word===chWord.word){ b.classList.add('right'); chScore+=10; document.getElementById('chScore').textContent=chScore; addStars(1); playCorrectSound(true); setTimeout(nextChallengeQ,450); }
       else { b.classList.add('wrong'); setTimeout(nextChallengeQ,650); }
     });
     box.appendChild(b);
@@ -1787,8 +1856,9 @@ async function submitDictation(){
     if(ok){
       s.results.push({word:s.word,returns:s.returns,skipped:!!s.skipped});
       setDictFeedback('🎉 串啱晒！好叻！','good');
-      addStars(1); markLearned({word:s.word,custom:true}); speak(s.word);
-      await dictDelay(1100);
+      addStars(1); markLearned({word:s.word,custom:true});
+      celebrateCorrect(s.word);   /* 順序背默答啱有叮噹；隨機背默就冇 */
+      await dictDelay(1600);   /* let the chime + word finish before the next word */
       if(tok!==dictToken||!dictState) return;
       s.idx++; nextDictWord();
     }else{
@@ -1803,7 +1873,8 @@ async function submitDictation(){
   }
   /* random mode: one automatic read (in startRandType) plus up to 2 extra
      listens via the button; the extra-listen count is per word and is not
-     reset by a wrong try. 3 chances per word, then move on. */
+     reset by a wrong try. 3 chances per word, then move on.
+     No correct-answer chime here, by request — only the other modes ring. */
   updateDictListenBtn();
   if(ok){
     var used=s.attempts+1;
