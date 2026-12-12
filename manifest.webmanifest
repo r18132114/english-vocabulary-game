@@ -1,0 +1,14 @@
+{
+  "name": "英文生字遊戲",
+  "short_name": "英文生字",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e8f4ff",
+  "theme_color": "#4d96ff",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
