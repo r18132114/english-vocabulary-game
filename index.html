@@ -306,15 +306,14 @@ body.is-standalone .focus-bar{display:none}
       <div class="fc-theme" id="fcTheme"></div>
       <div class="fc-word" id="fcWord">—</div>
       <div class="phonics" id="fcPhonics"></div>
-      <div class="fc-meaning hidden" id="fcMeaning"></div>
-      <p class="fc-example hidden" id="fcExample"></p>
+      <div class="fc-meaning" id="fcMeaning"></div>
+      <p class="fc-example" id="fcExample"></p>
       <div class="btnrow">
         <button class="btn btn-blue" id="fcSpeak">🔊 聽發音</button>
         <button class="btn btn-coral" id="fcPhonicsBtn">🎵 聽拼讀</button>
         <button class="btn btn-yellow" id="fcSpellBtn">🔡 聽串字</button>
       </div>
       <div class="btnrow">
-        <button class="btn btn-ghost" id="fcShow">👀 睇意思</button>
         <button class="btn btn-green" id="fcTryBtn">✍️ 試下串</button>
         <button class="btn btn-coral" id="fcNext">下一隻 ➜</button>
       </div>
@@ -443,7 +442,7 @@ body.is-standalone .focus-bar{display:none}
         </button>
         <button class="choice-btn rand" id="dictStartRand">
           <span class="ct">🔀 隨機背默</span>
-          <span class="cd">啲字會打亂次序，每隻只讀一次，答錯都唔會再讀，要記住即刻用鍵盤串出嚟。每隻有 3 次機會，3 次都錯就跳去下一隻，最後會評分話你知邊啲字錯咗，錯咗嘅字仲可以轉去順序背默再練一次。</span>
+          <span class="cd">啲字會打亂次序，每隻會先讀一次；聽唔清楚可以撳「再聽一次」，每隻最多額外聽多 2 次。用鍵盤串出嚟，每隻有 3 次機會，3 次都錯就跳去下一隻，最後會評分話你知邊啲字錯咗，錯咗嘅字仲可以轉去順序背默再練一次。</span>
         </button>
       </div>
       <div class="btnrow">
@@ -482,10 +481,10 @@ body.is-standalone .focus-bar{display:none}
       <div id="dictType" class="hidden">
         <p class="hint" id="dictTypeHint"></p>
         <p class="quiz-sub" id="dictAttempts" style="margin-bottom:0"></p>
-        <div class="typed" id="dictTyped" aria-live="polite"></div>
-        <div class="btnrow hidden" id="dictListenRow" style="margin-top:0">
+        <div class="btnrow hidden" id="dictListenRow" style="margin-top:10px">
           <button class="btn btn-blue" id="dictListen">🔊 再聽一次</button>
         </div>
+        <div class="typed" id="dictTyped" aria-live="polite"></div>
         <div class="kb" id="dictKeyboard" aria-label="英文鍵盤"></div>
         <div class="btnrow">
           <button class="btn btn-green" id="dictSubmit" style="font-size:1.25rem;padding:14px 40px">✔️ 確定</button>
@@ -780,22 +779,63 @@ function makeUtterance(text,baseRate,voice){
   u.rate=effRate(baseRate); u.pitch=voiceSettings.pitch;
   return u;
 }
+/* Token for multi-part speech (聽串字): any newer speech / navigation bumps
+   it, so a half-finished letter sequence stops instead of talking over
+   whatever the child tapped next. */
+var speechSeqToken=0;
+function stopSpeech(){
+  speechSeqToken++;
+  try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
+}
 function speak(text,rate){
   if(!('speechSynthesis' in window)) return;
-  try{ speechSynthesis.cancel(); speechSynthesis.speak(makeUtterance(text,rate)); }catch(e){}
+  stopSpeech();
+  try{ speechSynthesis.speak(makeUtterance(text,rate)); }catch(e){}
 }
 function speakPhonics(w){
   if(!('speechSynthesis' in window)) return;
-  try{ speechSynthesis.cancel();
+  stopSpeech();
+  try{
     w.phonics.forEach(function(c){ speechSynthesis.speak(makeUtterance(c,0.6)); });
     speechSynthesis.speak(makeUtterance(w.word,0.8));
   }catch(e){}
 }
-function speakSpell(w){
+function speechDelay(ms){ return new Promise(function(res){ setTimeout(res,ms); }); }
+function speakPart(text,rate){
+  /* one utterance of a sequence; resolves when it finishes (with a
+     fallback timer in case onend never fires on this device) */
+  return new Promise(function(resolve){
+    var done=false;
+    function finish(){ if(!done){ done=true; resolve(); } }
+    if(!('speechSynthesis' in window)){ setTimeout(finish,500); return; }
+    try{
+      var u=makeUtterance(text,rate);
+      u.onend=finish; u.onerror=finish;
+      speechSynthesis.speak(u);
+      setTimeout(finish,Math.max(1400,text.length*260+900));
+    }catch(e){ setTimeout(finish,500); }
+  });
+}
+async function speakSpell(w){
+  /* 聽串字, paced for following along: each letter is its own utterance
+     with a clear pause after it so the child can repeat it, then a
+     longer pause before the whole word is read once at the end.
+     (One joined-up utterance ran the letters and the final word
+     together with almost no gap.) */
+  if(!('speechSynthesis' in window)) return;
+  stopSpeech();
+  var tok=speechSeqToken;
   var names=w.word.toLowerCase().split('').map(function(ch){
     return ch===' '?'space':ch==="'"?'apostrophe':ch;
   });
-  speak(names.join(', ')+'. '+w.word,0.65);
+  for(var i=0;i<names.length;i++){
+    if(tok!==speechSeqToken) return;
+    await speakPart(names[i],0.6);
+    if(tok!==speechSeqToken) return;
+    await speechDelay(i<names.length-1?550:1200);
+  }
+  if(tok!==speechSeqToken) return;
+  await speakPart(w.word,0.8);
 }
 
 /* ============ VOICE PICKER 揀聲 ============ */
@@ -811,7 +851,8 @@ function voiceEl(id){ return document.getElementById(id); }
 function voicePanelOpen(){ return !voiceEl('voiceOverlay').classList.contains('hidden'); }
 function previewVoice(voice){
   if(!('speechSynthesis' in window)) return;
-  try{ speechSynthesis.cancel(); speechSynthesis.speak(makeUtterance(VOICE_SAMPLE,VOICE_DEFAULTS.rate,voice)); }catch(e){}
+  stopSpeech();
+  try{ speechSynthesis.speak(makeUtterance(VOICE_SAMPLE,VOICE_DEFAULTS.rate,voice)); }catch(e){}
 }
 function renderVoiceCurrent(){
   var box=voiceEl('voiceCurrent');
@@ -893,7 +934,7 @@ function openVoicePanel(){
 }
 function closeVoicePanel(){
   voiceEl('voiceOverlay').classList.add('hidden');
-  try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
+  stopSpeech();
   voiceEl('btnVoice').focus();
 }
 voiceEl('btnVoice').addEventListener('click',openVoicePanel);
@@ -941,6 +982,7 @@ function markLearned(w){ var k=learnKey(w); if(!learned[k]){ learned[k]=true; LS
 var MODES=['flash','spell','quiz','challenge','list','dictation'];
 var learnedReturnMode='flash', learnedOpenedLevel=1, learnedDictInterrupted=false;
 function showMode(m){
+  stopSpeech();
   document.getElementById('sec-learned').classList.add('hidden');
   MODES.forEach(function(x){ document.getElementById('sec-'+x).classList.toggle('hidden',x!==m); });
   document.querySelectorAll('.mode-btn').forEach(function(b){ b.classList.toggle('on',b.dataset.mode===m); });
@@ -963,7 +1005,7 @@ document.querySelectorAll('.level-btn').forEach(function(b){ b.addEventListener(
 });});
 
 /* ============ FLASHCARDS ============ */
-var fcDeck=[],fcIdx=0,fcRevealed=false;
+var fcDeck=[],fcIdx=0;
 var fcTryWord=null,fcTryPicked=[],fcTryDone=false;
 function startFlash(){
   var p=pool(); var sec=document.getElementById('sec-flash');
@@ -971,7 +1013,7 @@ function startFlash(){
   fcDeck=sample(p,20); fcIdx=0; renderFlash();
 }
 function renderFlash(){
-  var w=fcDeck[fcIdx]; if(!w) return; fcRevealed=false;
+  var w=fcDeck[fcIdx]; if(!w) return;
   fcTryWord=null; fcTryPicked=[]; fcTryDone=false;
   document.getElementById('fcMain').classList.remove('hidden');
   document.getElementById('fcTry').classList.add('hidden');
@@ -979,25 +1021,19 @@ function renderFlash(){
   document.getElementById('fcTheme').textContent='主題：'+w.theme;
   document.getElementById('fcWord').textContent=w.word;
   document.getElementById('fcPhonics').innerHTML=w.phonics.map(function(c){ return '<span class="chunk">'+c+'</span>'; }).join('');
-  var m=document.getElementById('fcMeaning'), e=document.getElementById('fcExample');
-  m.textContent=w.meaning; e.textContent=w.example;
-  m.classList.add('hidden'); e.classList.add('hidden');
-  document.getElementById('fcShow').textContent='👀 睇意思';
+  /* meaning + example are shown straight away under the word,
+     no tap needed to reveal them */
+  document.getElementById('fcMeaning').textContent=w.meaning;
+  document.getElementById('fcExample').textContent=w.example;
   document.getElementById('fcStars').textContent=learned[learnKey(w)]
     ?'⭐ 你已經識咗呢隻字！撳「試下串」可以再挑戰一次。'
     :'✍️ 覺得自己識？撳「試下串」，真係串啱先算識咗！';
 }
-document.getElementById('fcShow').addEventListener('click',function(){
-  fcRevealed=!fcRevealed;
-  document.getElementById('fcMeaning').classList.toggle('hidden',!fcRevealed);
-  document.getElementById('fcExample').classList.toggle('hidden',!fcRevealed);
-  this.textContent=fcRevealed?'🙈 收起意思':'👀 睇意思';
-  if(fcRevealed) speak(fcDeck[fcIdx].word);
-});
 document.getElementById('fcSpeak').addEventListener('click',function(){ if(fcDeck[fcIdx]) speak(fcDeck[fcIdx].word); });
 document.getElementById('fcPhonicsBtn').addEventListener('click',function(){ if(fcDeck[fcIdx]) speakPhonics(fcDeck[fcIdx]); });
 document.getElementById('fcSpellBtn').addEventListener('click',function(){ if(fcDeck[fcIdx]) speakSpell(fcDeck[fcIdx]); });
 function nextFlash(){
+  stopSpeech();   /* don't let the last word's spelling talk over the next card */
   fcIdx++; if(fcIdx>=fcDeck.length){ fcDeck=sample(pool(),20); fcIdx=0; } renderFlash();
 }
 document.getElementById('fcNext').addEventListener('click',nextFlash);
@@ -1369,7 +1405,7 @@ function speakOnce(text,rate){
     function finish(){ if(!done){ done=true; resolve(); } }
     if(!('speechSynthesis' in window)){ setTimeout(finish,900); return; }
     try{
-      speechSynthesis.cancel();
+      stopSpeech();
       var u=makeUtterance(text,rate);
       u.onend=finish; u.onerror=finish;
       speechSynthesis.speak(u);
@@ -1379,7 +1415,7 @@ function speakOnce(text,rate){
 }
 function cancelDictation(){
   dictToken++; dictState=null;
-  try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
+  stopSpeech();
 }
 function dictShow(view){
   ['Home','Setup','Play','Result'].forEach(function(v){
@@ -1505,7 +1541,8 @@ function startDictation(mode, deckOverride, isReview){
   dictState={ mode:mode, isReview:!!isReview,
     deck:mode==='rand'?shuffle(base):base,
     idx:0, word:'', phase:'', rep:0, letterIdx:0, typed:'', attempts:0,
-    returns:0, totalReturns:0, results:[], locked:false, skipped:false };
+    returns:0, totalReturns:0, results:[], locked:false, skipped:false,
+    extraListens:0, listening:false, listenSeq:0 };
   dictShow('Play'); dictScroll();
   dictEl('dictModeLabel').textContent=isReview?'📖 錯字再練（順序背默）':mode==='seq'?'1️⃣ 順序背默':'🔀 隨機背默';
   nextDictWord();
@@ -1521,20 +1558,57 @@ dictEl('dictIKnow').addEventListener('click',function(){
   var s=dictState;
   if(!s||s.mode!=='seq'||s.phase!=='learn'||s.returns>0) return;
   dictToken++;   /* cancel any follow-read / letter-spelling still in flight */
-  try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
+  stopSpeech();
   s.locked=false; s.skipped=true;
   startSeqType(true);   /* correct: next word; wrong: back to reading/spelling 5 times */
 });
 dictEl('dictResultHome').addEventListener('click',function(){ renderDictHome(); });
-/* 「再聽一次」only exists in sequential mode; random mode reads each word exactly once */
-dictEl('dictListen').addEventListener('click',function(){
-  if(dictState&&dictState.mode==='seq') speak(dictState.word);
+/* 「再聽一次」: unlimited in sequential mode. In random mode the word is
+   read once automatically, then this button gives at most 2 extra listens
+   per word (the count resets on the next word, not after a wrong try). */
+var DICT_EXTRA_LISTENS=2;
+function dictExtraLeft(s){ return Math.max(0,DICT_EXTRA_LISTENS-(s?s.extraListens||0:0)); }
+function updateDictListenBtn(){
+  var s=dictState, btn=dictEl('dictListen');
+  if(!s) return;
+  if(s.mode==='seq'){
+    btn.disabled=!!s.locked;
+    btn.textContent='🔊 再聽一次';
+    btn.setAttribute('aria-label','再聽一次');
+    return;
+  }
+  var left=dictExtraLeft(s);
+  if(left>0){
+    btn.disabled=!!s.locked||!!s.listening;
+    btn.textContent='🔊 再聽一次（仲可以聽 '+left+' 次）';
+    btn.setAttribute('aria-label','再聽一次，仲可以聽 '+left+' 次');
+  }else{
+    btn.disabled=true;
+    btn.textContent='🔇 再聽機會用晒啦';
+    btn.setAttribute('aria-label','再聽機會用晒啦');
+  }
+}
+dictEl('dictListen').addEventListener('click',async function(){
+  var s=dictState;
+  if(!s||s.phase!=='type'||s.locked||s.listening) return;
+  if(s.mode==='seq'){ speak(s.word); return; }
+  if(dictExtraLeft(s)<=0){ updateDictListenBtn(); return; }
+  s.extraListens++;
+  s.listening=true;
+  var seq=++s.listenSeq;
+  updateDictListenBtn();   /* disabled while it plays, so a double-tap can't waste a listen */
+  await speakOnce(s.word);
+  if(s.listenSeq===seq){
+    s.listening=false;
+    if(dictState===s) updateDictListenBtn();
+  }
 });
 
 function nextDictWord(){
   var s=dictState; if(!s) return;
   if(s.idx>=s.deck.length){ finishDictation(); return; }
   s.word=s.deck[s.idx]; s.typed=''; s.attempts=0; s.returns=0; s.locked=false; s.skipped=false;
+  s.extraListens=0; s.listening=false; s.listenSeq++;
   setDictFeedback('');
   dictEl('dictRound').textContent='第 '+(s.idx+1)+' / '+s.deck.length+' 隻';
   dictEl('dictFill').style.width=(s.idx/s.deck.length*100)+'%';
@@ -1628,7 +1702,7 @@ function startSeqType(skipped){
     : '🎉 串足 5 次喇！而家唔睇字，自己用鍵盤串一次。';
   dictEl('dictAttempts').textContent='串啱直接去下一隻；串錯就要返轉頭，跟讀串足 5 次先可以再試。';
   dictEl('dictListenRow').classList.remove('hidden');
-  renderDictTyped(); speak(s.word);
+  renderDictTyped(); updateDictListenBtn(); speak(s.word);
 }
 async function startRandType(){
   var s=dictState; if(!s) return;
@@ -1636,13 +1710,13 @@ async function startRandType(){
   dictEl('dictLearn').classList.add('hidden');
   dictEl('dictType').classList.remove('hidden');
   dictEl('dictIKnow').classList.add('hidden');
-  dictEl('dictTypeHint').textContent='👂 聽清楚，記住佢！呢隻字只讀一次，唔會再讀㗎。';
-  dictEl('dictListenRow').classList.add('hidden');
-  updateDictAttempts(); renderDictTyped();
+  dictEl('dictTypeHint').textContent='👂 聽清楚，記住佢！聽唔清楚可以撳「再聽一次」，最多額外聽多 2 次。';
+  dictEl('dictListenRow').classList.remove('hidden');
+  updateDictAttempts(); renderDictTyped(); updateDictListenBtn();
   var tok=dictToken, word=s.word;
   await dictDelay(400);
   if(tok!==dictToken||!dictState||dictState.word!==word) return;
-  speak(word);   /* random mode: the word is read only once */
+  speak(word);   /* random mode: first read is automatic, then up to 2 extra listens */
 }
 function updateDictAttempts(){
   if(dictState) dictEl('dictAttempts').textContent='第 '+(dictState.attempts+1)+' / 3 次機會';
@@ -1652,6 +1726,7 @@ function renderDictTyped(){
   if(s&&s.typed) box.textContent=s.typed.toUpperCase();
   else box.innerHTML='<span class="ph">用下面鍵盤串出嚟…</span>';
   dictEl('dictSubmit').disabled=!(s&&s.typed.trim()&&!s.locked);
+  if(s&&s.phase==='type') updateDictListenBtn();
 }
 (function buildKeyboard(){
   var rows=['qwertyuiop','asdfghjkl',"zxcvbnm'-"];
@@ -1726,10 +1801,10 @@ async function submitDictation(){
     }
     return;
   }
-  /* random mode: each word is read exactly once (in startRandType) and never
-     repeated — not after a wrong try, not after the 3rd miss, not on success.
-     3 chances per word, then move on. */
-  dictEl('dictListenRow').classList.add('hidden');
+  /* random mode: one automatic read (in startRandType) plus up to 2 extra
+     listens via the button; the extra-listen count is per word and is not
+     reset by a wrong try. 3 chances per word, then move on. */
+  updateDictListenBtn();
   if(ok){
     var used=s.attempts+1;
     s.results.push({word:s.word,correct:true,attempts:used});
@@ -1741,7 +1816,9 @@ async function submitDictation(){
   }else{
     s.attempts++;
     if(s.attempts<3){
-      setDictFeedback('唔啱呀，仲有 '+(3-s.attempts)+' 次機會。呢隻字唔會再讀，諗清楚再串。','bad');
+      var left=dictExtraLeft(s);
+      setDictFeedback('唔啱呀，仲有 '+(3-s.attempts)+' 次機會。'
+        +(left>0?'聽唔清楚可以再聽多次（仲可以聽 '+left+' 次），諗清楚再串。':'再聽機會用晒啦，諗清楚再串。'),'bad');
       s.typed=''; updateDictAttempts(); renderDictTyped();
       await dictDelay(700);
       if(tok!==dictToken||!dictState) return;
