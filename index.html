@@ -2,7 +2,9 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<!-- Locked viewport: no double-tap / pinch zoom, so fast tapping in the
+     game can't enlarge or shift the page on iPad. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <!-- Full-screen app mode: when added to the Home Screen (iPad/iPhone/Android),
      the game opens on its own with no Safari tabs or address bar, so other
@@ -29,7 +31,13 @@
     --line:#35507a; --chip:#2b4066; --shadow:0 6px 0 rgba(0,0,0,.25), 0 14px 28px rgba(0,0,0,.35); }
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+/* Fixed page: touch-action:manipulation turns off double-tap zoom (and the
+   tap delay) everywhere while keeping normal scrolling and fast button
+   taps working — important for the dictation keyboard and spelling tiles. */
+*{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none}
+input,textarea,select{-webkit-user-select:auto;user-select:auto}
 body{margin:0;font-family:"Arial Rounded MT Bold","Hiragino Maru Gothic ProN","PingFang HK","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--ink);
   background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 130%);min-height:100vh;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
@@ -1929,6 +1937,18 @@ renderListThemes(); refreshStats(); renderDictHome(); startFlash();
   });
   window.addEventListener('appinstalled', function(){
     bar.classList.add('hidden');
+  });
+})();
+</script>
+<script>
+/* ============ FIXED PAGE: NO DOUBLE-TAP / PINCH ZOOM ============ */
+/* iOS Safari ignores user-scalable=no in a normal tab, so also block the
+   gesture events it fires for pinch zoom, and dblclick as a fallback.
+   Ordinary taps, fast repeated button presses and scrolling are untouched. */
+(function(){
+  document.addEventListener('dblclick', function(ev){ ev.preventDefault(); }, {passive:false});
+  ['gesturestart','gesturechange','gestureend'].forEach(function(type){
+    document.addEventListener(type, function(ev){ ev.preventDefault(); }, {passive:false});
   });
 })();
 </script>
