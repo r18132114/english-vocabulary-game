@@ -162,11 +162,33 @@ button.stat-btn:active{transform:scale(.96)}
 /* dictation 背默 */
 .dict-choices{display:grid;grid-template-columns:1fr;gap:12px;margin:16px 0 6px}
 @media(min-width:640px){.dict-choices{grid-template-columns:1fr 1fr}}
+@media(min-width:640px) and (max-width:899px){.choice-btn.read{grid-column:span 2}}
+@media(min-width:900px){.dict-choices{grid-template-columns:repeat(3,1fr)}}
 .choice-btn{border-radius:var(--radius);padding:20px 18px;text-align:left;color:#fff;box-shadow:var(--shadow);transition:transform .12s}
 .choice-btn:active{transform:scale(.98)}
 .choice-btn .ct{font-size:1.45rem;font-weight:800;display:block;margin-bottom:6px}
 .choice-btn .cd{font-size:1rem;font-weight:700;line-height:1.55;display:block;opacity:.96}
-.choice-btn.seq{background:var(--green)} .choice-btn.rand{background:var(--purple)}
+.choice-btn.seq{background:var(--green)} .choice-btn.rand{background:var(--purple)} .choice-btn.read{background:var(--blue)}
+.choice-btn .range-info{display:block;margin-top:10px;background:rgba(255,255,255,.25);border-radius:12px;padding:6px 12px;font-size:.95rem;font-weight:800}
+/* parent range settings 出題範圍 */
+.range-box{background:var(--chip);border:2px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;text-align:left}
+.range-box h3{margin:0 0 6px;font-size:1.2rem;font-weight:900}
+.range-box .range-help{color:var(--muted);font-weight:700;line-height:1.6;margin:0 0 12px;font-size:.98rem}
+.range-row{margin-bottom:14px}
+.range-row:last-child{margin-bottom:0}
+.range-label{display:block;font-weight:900;font-size:1.05rem;margin-bottom:6px}
+.range-inputrow{display:flex;gap:8px;flex-wrap:wrap}
+.range-inputrow input{flex:1 1 170px;min-width:0;border:2px solid var(--line);border-radius:14px;padding:12px 14px;font-size:1.1rem;font-family:inherit;font-weight:800;background:var(--card);color:var(--ink)}
+.range-inputrow input:focus{outline:3px solid var(--yellow);border-color:#e3b800}
+.range-clear{background:var(--card);border:2px solid var(--line);border-radius:999px;padding:10px 18px;font-weight:800;color:var(--ink)}
+.range-clear:active{transform:scale(.96)}
+.range-preview{color:var(--muted);font-weight:800;margin:6px 0 0;font-size:.95rem;line-height:1.5}
+.range-preview.bad{color:var(--coral-d)}
+@media (prefers-color-scheme: dark){.range-preview.bad{color:#ff9c9c}}
+/* read-only mode 淨係讀生字 */
+.read-ear{text-align:center;font-size:clamp(4rem,16vw,6.5rem);line-height:1.15;margin:10px 0 4px}
+.read-btns{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:20px}
+.read-btns .btn{font-size:1.3rem;padding:16px 36px}
 .setup-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
 @media(min-width:640px){.setup-grid{grid-template-columns:repeat(4,1fr)}}
 .field{position:relative}
@@ -439,22 +461,57 @@ body.is-standalone .focus-bar{display:none}
         <button class="choice-btn seq" id="dictStartSeq">
           <span class="ct">1️⃣ 順序背默</span>
           <span class="cd">跟住次序一隻一隻嚟。每隻字要跟讀＋串足 5 次，先可以用鍵盤自己串；識咗嘅字可以撳「我識啦」直接背默。串啱去下一隻，串錯就要返轉頭再跟讀串 5 次。</span>
+          <span class="range-info" id="dictRangeInfoSeq"></span>
         </button>
         <button class="choice-btn rand" id="dictStartRand">
           <span class="ct">🔀 隨機背默</span>
           <span class="cd">啲字會打亂次序，每隻會先讀一次；聽唔清楚可以撳「再聽一次」，每隻最多額外聽多 2 次。用鍵盤串出嚟，每隻有 3 次機會，3 次都錯就跳去下一隻，最後會評分話你知邊啲字錯咗，錯咗嘅字仲可以轉去順序背默再練一次。</span>
+          <span class="range-info" id="dictRangeInfoRand"></span>
+        </button>
+        <button class="choice-btn read" id="dictStartRead">
+          <span class="ct">🔊 淨係讀生字</span>
+          <span class="cd">唔使串字，淨係聽。部機會逐隻讀出生字，聽唔清楚可以撳「重讀」，每隻最多重讀 3 次；聽完撳「下一個」去下一隻。</span>
+          <span class="range-info" id="dictRangeInfoRead"></span>
         </button>
       </div>
       <div class="btnrow">
-        <button class="btn btn-ghost hidden" id="dictParent">🔒 家長設定（長按 2 秒修改生字）</button>
+        <button class="btn btn-ghost hidden" id="dictParent">🔒 家長設定（長按 2 秒修改生字同範圍）</button>
       </div>
-      <div class="notice">💾 背默生字會儲喺<b>呢部裝置嘅瀏覽器</b>入面，下次用同一部機開返仲喺度；儲存之後自動隱藏，要修改就要長按上面嘅「家長設定」掣。</div>
+      <div class="notice">💾 背默生字同出題範圍會儲喺<b>呢部裝置嘅瀏覽器</b>入面，下次用同一部機開返仲喺度；儲存之後啲字自動隱藏，要修改生字或者範圍，就要長按上面嘅「家長設定」掣。</div>
     </div>
 
     <!-- parent setup: 40 fields -->
     <div id="dictSetup" class="hidden">
       <div class="quiz-q">✏️ 家長設定</div>
       <p class="quiz-sub">一格入一隻英文字，最多 40 隻，唔使入中文意思，唔用嘅格留空就得。亦可以貼上多隻字（用換行或者逗號分隔），會自動分去唔同欄。撳「儲存」之後啲字就會隱藏。</p>
+      <div class="range-box">
+        <h3>🎯 出題範圍設定</h3>
+        <p class="range-help">用下面格仔嘅編號設定邊啲字先會出，例如入 <b>1-10,13,15</b>，就淨係出第 1 至 10 隻、第 13 隻同第 15 隻。留空就係全部字都出。編號跟生字嘅先後次序計，留空嘅格唔計。</p>
+        <div class="range-row">
+          <label class="range-label" for="rangeSeq">1️⃣ 順序背默範圍</label>
+          <div class="range-inputrow">
+            <input type="text" id="rangeSeq" placeholder="例如：1-10,13,15（留空＝全部）" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text">
+            <button class="range-clear" type="button" data-clear-range="rangeSeq">全部</button>
+          </div>
+          <p class="range-preview" id="rangeSeqPreview" aria-live="polite"></p>
+        </div>
+        <div class="range-row">
+          <label class="range-label" for="rangeRand">🔀 隨機背默範圍</label>
+          <div class="range-inputrow">
+            <input type="text" id="rangeRand" placeholder="例如：1-10,13,15（留空＝全部）" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text">
+            <button class="range-clear" type="button" data-clear-range="rangeRand">全部</button>
+          </div>
+          <p class="range-preview" id="rangeRandPreview" aria-live="polite"></p>
+        </div>
+        <div class="range-row">
+          <label class="range-label" for="rangeRead">🔊 淨係讀生字範圍</label>
+          <div class="range-inputrow">
+            <input type="text" id="rangeRead" placeholder="例如：1-10,13,15（留空＝全部）" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text">
+            <button class="range-clear" type="button" data-clear-range="rangeRead">全部</button>
+          </div>
+          <p class="range-preview" id="rangeReadPreview" aria-live="polite"></p>
+        </div>
+      </div>
       <div class="setup-grid" id="dictSetupGrid"></div>
       <div class="feedback bad" id="dictSetupMsg"></div>
       <div class="btnrow">
@@ -488,6 +545,17 @@ body.is-standalone .focus-bar{display:none}
         <div class="kb" id="dictKeyboard" aria-label="英文鍵盤"></div>
         <div class="btnrow">
           <button class="btn btn-green" id="dictSubmit" style="font-size:1.25rem;padding:14px 40px">✔️ 確定</button>
+        </div>
+      </div>
+
+      <!-- 淨係讀生字：唔顯示隻字，淨係聽 -->
+      <div id="dictRead" class="hidden">
+        <div class="read-ear" aria-hidden="true">👂</div>
+        <p class="hint" id="dictReadHint">聽清楚，部機會讀出生字。</p>
+        <p class="quiz-sub" style="margin-bottom:0">聽唔清楚可以撳「重讀」，每隻最多重讀 3 次；聽完撳「下一個」。</p>
+        <div class="read-btns">
+          <button class="btn btn-blue" id="dictReread">🔁 重讀</button>
+          <button class="btn btn-coral" id="dictReadNext">下一個 ➜</button>
         </div>
       </div>
 
@@ -704,6 +772,13 @@ if(!Array.isArray(dictWords)){
     .filter(function(w,i,a){ return w&&a.indexOf(w)===i; }).slice(0,40);
   if(dictWords.length) LS.set('dictation',dictWords);
 }
+/* 出題範圍：家長喺家長設定入面用編號設定，例如 "1-10,13,15"，
+   每種背默方式各有自己嘅範圍；留空（''）即係全部字都出。 */
+var dictRanges=(function(){
+  var saved=LS.get('dictRanges',null), out={seq:'',rand:'',read:''};
+  if(saved) for(var k in out) out[k]=typeof saved[k]==='string'?saved[k]:'';
+  return out;
+})();
 var learned=LS.get('learned',{});       // key: level:word or c:word -> true
 var stars=LS.get('stars',0);
 var best=LS.get('best',0);
@@ -1499,6 +1574,54 @@ function setDictFeedback(text,cls){
   var fb=dictEl('dictFeedback'); fb.textContent=text||''; fb.className='feedback'+(cls?' '+cls:'');
 }
 
+/* ----- 出題範圍 -----
+   家長用編號設定邊啲字先會出，例如 "1-10,13,15" = 第 1 至 10 隻、
+   第 13 隻同第 15 隻。編號跟儲存咗嘅生字次序計（1 開始），
+   留空即係全部字都出。順序／隨機／淨係讀生字各有自己嘅範圍。 */
+function parseDictRange(str){
+  str=String(str||'').trim();
+  if(!str) return {ok:true,empty:true,nums:[]};
+  var norm=str.replace(/[，、；;]/g,',').replace(/[–—~～至]/g,'-').replace(/\s+/g,'');
+  var parts=norm.split(',').filter(Boolean), seen={}, nums=[];
+  for(var i=0;i<parts.length;i++){
+    var m=parts[i].match(/^(\d+)(?:-(\d+))?$/);
+    if(!m) return {ok:false,error:'「'+parts[i]+'」格式唔啱，要咁入：1-10,13,15'};
+    var a=parseInt(m[1],10), b=m[2]?parseInt(m[2],10):a;
+    if(a<1||b<1||a>40||b>40) return {ok:false,error:'編號要喺 1 至 40 之間（而家入咗「'+parts[i]+'」）。'};
+    if(a>b){ var t=a; a=b; b=t; }
+    for(var n=a;n<=b;n++) if(!seen[n]){ seen[n]=true; nums.push(n); }
+  }
+  nums.sort(function(x,y){ return x-y; });
+  return {ok:true,empty:false,nums:nums};
+}
+function formatDictRange(nums){
+  /* [1..10,13,15] -> "1-10,13,15" */
+  var out=[], i=0;
+  while(i<nums.length){
+    var j=i;
+    while(j+1<nums.length&&nums[j+1]===nums[j]+1) j++;
+    out.push(j>i?nums[i]+'-'+nums[j]:String(nums[i]));
+    i=j+1;
+  }
+  return out.join(',');
+}
+/* words for a mode after applying its range; null = range set but no word
+   in it (e.g. words were deleted after the range was set) */
+function dictRangeDeck(mode){
+  var parsed=parseDictRange(dictRanges[mode]);
+  if(!parsed.ok||parsed.empty) return dictWords.slice();
+  var deck=parsed.nums.filter(function(n){ return n<=dictWords.length; })
+    .map(function(n){ return dictWords[n-1]; });
+  return deck.length?deck:null;
+}
+function dictRangeInfoText(mode){
+  var parsed=parseDictRange(dictRanges[mode]);
+  if(!parsed.ok||parsed.empty) return '🎯 範圍：全部 '+dictWords.length+' 隻字';
+  var valid=parsed.nums.filter(function(n){ return n<=dictWords.length; }).length;
+  if(valid===0) return '⚠️ 範圍第 '+formatDictRange(parsed.nums)+' 隻，而家冇字喺呢個範圍，要家長改返範圍先玩到';
+  return '🎯 範圍：第 '+formatDictRange(parsed.nums)+' 隻（共 '+valid+' 隻）';
+}
+
 /* ----- home ----- */
 function renderDictHome(msg){
   cancelDictation(); dictShow('Home'); dictScroll();
@@ -1506,15 +1629,59 @@ function renderDictHome(msg){
   dictEl('dictEmpty').classList.toggle('hidden',has);
   dictEl('dictChoices').classList.toggle('hidden',!has);
   dictEl('dictParent').classList.toggle('hidden',!has);
+  dictEl('dictRangeInfoSeq').textContent=dictRangeInfoText('seq');
+  dictEl('dictRangeInfoRand').textContent=dictRangeInfoText('rand');
+  dictEl('dictRangeInfoRead').textContent=dictRangeInfoText('read');
   dictEl('dictHomeSub').textContent=msg||(has
     ? '已儲存 '+dictWords.length+' 隻字（已隱藏，唔會顯示出嚟）。揀一種背默方式開始啦！'
     : '家長入好要背默嘅字，儲存之後就會隱藏，之後小朋友就可以開始背默。');
 }
 
 /* ----- parent setup: 40 fields ----- */
+var RANGE_FIELDS=[['seq','rangeSeq'],['rand','rangeRand'],['read','rangeRead']];
+function setupWordCount(){
+  var seen={}, count=0;
+  dictEl('dictSetupGrid').querySelectorAll('input').forEach(function(input){
+    var w=normWord(input.value);
+    if(w&&!seen[w]){ seen[w]=true; count++; }
+  });
+  return count;
+}
+function updateRangePreviews(){
+  var total=setupWordCount();
+  RANGE_FIELDS.forEach(function(pair){
+    var input=dictEl(pair[1]), preview=dictEl(pair[1]+'Preview');
+    var parsed=parseDictRange(input.value);
+    if(!parsed.ok){
+      preview.textContent='❌ '+parsed.error;
+      preview.classList.add('bad');
+      return;
+    }
+    preview.classList.remove('bad');
+    if(parsed.empty){
+      preview.textContent='留空＝全部'+(total?' '+total+' 隻':'')+'字都會出。';
+      return;
+    }
+    var valid=parsed.nums.filter(function(n){ return n<=total; }).length;
+    var over=parsed.nums.length-valid;
+    preview.textContent='會出第 '+formatDictRange(parsed.nums)+' 隻，共 '+valid+' 隻。'
+      +(over?'（有 '+over+' 個編號超出而家嘅生字數量，會自動略過。）':'')
+      +(valid===0&&total?'⚠️ 而家冇字喺呢個範圍，儲存之後呢個模式會玩唔到。':'');
+  });
+}
+RANGE_FIELDS.forEach(function(pair){
+  dictEl(pair[1]).addEventListener('input',updateRangePreviews);
+});
+document.querySelectorAll('[data-clear-range]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var input=dictEl(btn.getAttribute('data-clear-range'));
+    input.value=''; updateRangePreviews(); input.focus();
+  });
+});
 function openDictSetup(){
   cancelDictation(); dictShow('Setup'); dictScroll();
   dictEl('dictSetupMsg').textContent='';
+  RANGE_FIELDS.forEach(function(pair){ dictEl(pair[1]).value=dictRanges[pair[0]]||''; });
   var clearBtn=dictEl('dictClearAll');
   clearBtn.textContent='🗑️ 清除全部生字'; clearBtn.classList.remove('arm'); clearBtn.dataset.arm='';
   var grid=dictEl('dictSetupGrid'); grid.innerHTML='';
@@ -1531,6 +1698,7 @@ function openDictSetup(){
       input.addEventListener('input',function(){
         var clean=input.value.replace(/[^a-zA-Z '\-]/g,'');
         if(clean!==input.value) input.value=clean;
+        updateRangePreviews();   /* word count changed: range previews follow */
       });
       input.addEventListener('keydown',function(ev){
         if(ev.key==='Enter'){ ev.preventDefault();
@@ -1550,6 +1718,7 @@ function openDictSetup(){
       field.appendChild(num); field.appendChild(input); grid.appendChild(field);
     })(i);
   }
+  updateRangePreviews();
 }
 dictEl('dictOpenSetup').addEventListener('click',openDictSetup);
 dictEl('dictCancelSetup').addEventListener('click',function(){ renderDictHome(); });
@@ -1564,8 +1733,21 @@ dictEl('dictSave').addEventListener('click',function(){
     var grid=dictEl('dictSetupGrid'); grid.classList.remove('shake'); void grid.offsetWidth; grid.classList.add('shake');
     return;
   }
+  var newRanges={}, rangeLabels={seq:'順序背默',rand:'隨機背默',read:'淨係讀生字'};
+  for(var i=0;i<RANGE_FIELDS.length;i++){
+    var mode=RANGE_FIELDS[i][0], input=dictEl(RANGE_FIELDS[i][1]);
+    var parsed=parseDictRange(input.value);
+    if(!parsed.ok){
+      dictEl('dictSetupMsg').textContent=rangeLabels[mode]+'範圍有問題：'+parsed.error;
+      input.focus();
+      input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
+      return;
+    }
+    newRanges[mode]=parsed.empty?'':formatDictRange(parsed.nums);
+  }
   dictWords=words; LS.set('dictation',dictWords);
-  renderDictHome('✅ 已儲存 '+dictWords.length+' 隻字，啲字已經隱藏好。揀一種背默方式開始啦！');
+  dictRanges=newRanges; LS.set('dictRanges',dictRanges);
+  renderDictHome('✅ 已儲存 '+dictWords.length+' 隻字同出題範圍，啲字已經隱藏好。揀一種背默方式開始啦！');
 });
 dictEl('dictClearAll').addEventListener('click',function(){
   var btn=this;
@@ -1575,11 +1757,12 @@ dictEl('dictClearAll').addEventListener('click',function(){
     return;
   }
   dictWords=[]; LS.set('dictation',dictWords);
-  renderDictHome('已清除全部背默生字。');
+  dictRanges={seq:'',rand:'',read:''}; LS.set('dictRanges',dictRanges);
+  renderDictHome('已清除全部背默生字同出題範圍。');
 });
 /* parent gate: press and hold 2s so kids cannot peek at the hidden words */
 (function(){
-  var btn=dictEl('dictParent'), label='🔒 家長設定（長按 2 秒修改生字）', timer=null, started=0;
+  var btn=dictEl('dictParent'), label='🔒 家長設定（長按 2 秒修改生字同範圍）', timer=null, started=0;
   function stop(){ if(timer){ clearInterval(timer); timer=null; } btn.textContent=label; }
   function start(ev){
     if(ev) ev.preventDefault();
@@ -1602,8 +1785,14 @@ dictEl('dictClearAll').addEventListener('click',function(){
 
 /* ----- play ----- */
 function startDictation(mode, deckOverride, isReview){
-  var base=(deckOverride&&deckOverride.length)?deckOverride.slice():dictWords.slice();
-  if(base.length===0){ renderDictHome(); return; }
+  /* deckOverride (錯字再練) plays exactly those words; otherwise the
+     parent-set range for this mode decides which words come up */
+  var base=(deckOverride&&deckOverride.length)?deckOverride.slice():dictRangeDeck(mode);
+  if(!base||base.length===0){
+    var names={seq:'順序背默',rand:'隨機背默',read:'淨係讀生字'};
+    renderDictHome('⚠️ '+names[mode]+'嘅範圍入面而家冇字，玩唔到呀。家長長按「家長設定」2 秒，改返範圍或者加返生字啦。');
+    return;
+  }
   cancelDictation(); dictLastMode=mode;
   dictLastDeck=(deckOverride&&deckOverride.length)?deckOverride.slice():null;
   dictLastIsReview=!!isReview;
@@ -1611,15 +1800,21 @@ function startDictation(mode, deckOverride, isReview){
     deck:mode==='rand'?shuffle(base):base,
     idx:0, word:'', phase:'', rep:0, letterIdx:0, typed:'', attempts:0,
     returns:0, totalReturns:0, results:[], locked:false, skipped:false,
-    extraListens:0, listening:false, listenSeq:0 };
+    extraListens:0, rereads:0, listening:false, listenSeq:0 };
   dictShow('Play'); dictScroll();
-  dictEl('dictModeLabel').textContent=isReview?'📖 錯字再練（順序背默）':mode==='seq'?'1️⃣ 順序背默':'🔀 隨機背默';
+  dictEl('dictModeLabel').textContent=isReview?'📖 錯字再練（順序背默）'
+    :mode==='seq'?'1️⃣ 順序背默':mode==='rand'?'🔀 隨機背默':'🔊 淨係讀生字';
   nextDictWord();
 }
 dictEl('dictStartSeq').addEventListener('click',function(){ startDictation('seq'); });
 dictEl('dictStartRand').addEventListener('click',function(){ startDictation('rand'); });
+dictEl('dictStartRead').addEventListener('click',function(){ startDictation('read'); });
 dictEl('dictExit').addEventListener('click',function(){ renderDictHome(); });
-dictEl('dictAgain').addEventListener('click',function(){ startDictation(dictLastMode,dictLastDeck,dictLastIsReview); });
+dictEl('dictAgain').addEventListener('click',function(){
+  /* normal modes re-apply the current range; review replays the wrong words */
+  if(dictLastIsReview) startDictation(dictLastMode,dictLastDeck,true);
+  else startDictation(dictLastMode);
+});
 dictEl('dictReviewWrong').addEventListener('click',function(){
   if(dictReviewWords.length) startDictation('seq',dictReviewWords,true);
 });
@@ -1677,11 +1872,12 @@ function nextDictWord(){
   var s=dictState; if(!s) return;
   if(s.idx>=s.deck.length){ finishDictation(); return; }
   s.word=s.deck[s.idx]; s.typed=''; s.attempts=0; s.returns=0; s.locked=false; s.skipped=false;
-  s.extraListens=0; s.listening=false; s.listenSeq++;
+  s.extraListens=0; s.rereads=0; s.listening=false; s.listenSeq++;
   setDictFeedback('');
   dictEl('dictRound').textContent='第 '+(s.idx+1)+' / '+s.deck.length+' 隻';
   dictEl('dictFill').style.width=(s.idx/s.deck.length*100)+'%';
   if(s.mode==='seq'){ s.rep=0; setupDictRep(); }
+  else if(s.mode==='read') startReadWord();
   else startRandType();
 }
 
@@ -1695,6 +1891,7 @@ function setupDictRep(){
   s.phase='learn'; s.letterIdx=0; s.locked=false; setDictFeedback('');
   dictEl('dictLearn').classList.remove('hidden');
   dictEl('dictType').classList.add('hidden');
+  dictEl('dictRead').classList.add('hidden');
   /* after a wrong attempt the word must be read/spelt 5 times, no skipping again */
   dictEl('dictIKnow').classList.toggle('hidden',s.returns>0);
   dictEl('dictWord').textContent=s.word;
@@ -1765,6 +1962,7 @@ function startSeqType(skipped){
   s.phase='type'; s.typed=''; s.locked=false; setDictFeedback('');
   dictEl('dictLearn').classList.add('hidden');
   dictEl('dictType').classList.remove('hidden');
+  dictEl('dictRead').classList.add('hidden');
   dictEl('dictIKnow').classList.add('hidden');
   dictEl('dictTypeHint').textContent=skipped
     ? '✅ 你話識啦！唔睇字，自己用鍵盤串一次啦。'
@@ -1778,6 +1976,7 @@ async function startRandType(){
   s.phase='type'; s.typed=''; s.locked=false; setDictFeedback('');
   dictEl('dictLearn').classList.add('hidden');
   dictEl('dictType').classList.remove('hidden');
+  dictEl('dictRead').classList.add('hidden');
   dictEl('dictIKnow').classList.add('hidden');
   dictEl('dictTypeHint').textContent='👂 聽清楚，記住佢！聽唔清楚可以撳「再聽一次」，最多額外聽多 2 次。';
   dictEl('dictListenRow').classList.remove('hidden');
@@ -1790,6 +1989,66 @@ async function startRandType(){
 function updateDictAttempts(){
   if(dictState) dictEl('dictAttempts').textContent='第 '+(dictState.attempts+1)+' / 3 次機會';
 }
+
+/* 淨係讀生字：the word is never shown, only read aloud. It is read once
+   automatically, then 「重讀」 gives at most 3 more reads per word
+   (the count resets on the next word); 「下一個」 moves on. */
+var DICT_REREADS=3;
+function dictRereadsLeft(s){ return Math.max(0,DICT_REREADS-(s?s.rereads||0:0)); }
+function updateDictRereadBtn(){
+  var s=dictState, btn=dictEl('dictReread');
+  if(!s) return;
+  var left=dictRereadsLeft(s);
+  if(left>0){
+    btn.disabled=!!s.listening;
+    btn.textContent='🔁 重讀（仲可以重讀 '+left+' 次）';
+    btn.setAttribute('aria-label','重讀，仲可以重讀 '+left+' 次');
+  }else{
+    btn.disabled=true;
+    btn.textContent='🔇 重讀機會用晒啦';
+    btn.setAttribute('aria-label','重讀機會用晒啦');
+  }
+  dictEl('dictReadNext').textContent=s.idx>=s.deck.length-1?'讀完啦，完成 🎉':'下一個 ➜';
+}
+async function startReadWord(){
+  var s=dictState; if(!s) return;
+  s.phase='read'; s.locked=false; setDictFeedback('');
+  dictEl('dictLearn').classList.add('hidden');
+  dictEl('dictType').classList.add('hidden');
+  dictEl('dictRead').classList.remove('hidden');
+  dictEl('dictIKnow').classList.add('hidden');
+  dictEl('dictReadHint').textContent='👂 聽清楚，部機會讀出生字。';
+  s.listening=true;               /* block 重讀 until the first read finishes */
+  updateDictRereadBtn();
+  var seq=s.listenSeq, word=s.word;
+  await dictDelay(400);
+  if(dictState!==s||s.listenSeq!==seq||s.word!==word) return;
+  await speakOnce(word);
+  if(dictState!==s||s.listenSeq!==seq) return;
+  s.listening=false;
+  dictEl('dictReadHint').textContent='聽完啦！聽唔清楚可以重讀，識聽就撳「下一個」。';
+  updateDictRereadBtn();
+}
+dictEl('dictReread').addEventListener('click',async function(){
+  var s=dictState;
+  if(!s||s.mode!=='read'||s.phase!=='read'||s.listening) return;
+  if(dictRereadsLeft(s)<=0){ updateDictRereadBtn(); return; }
+  s.rereads++;
+  s.listening=true;
+  var seq=++s.listenSeq;
+  updateDictRereadBtn();   /* disabled while it plays, so a double-tap can't waste a reread */
+  await speakOnce(s.word);
+  if(dictState===s&&s.listenSeq===seq){
+    s.listening=false;
+    updateDictRereadBtn();
+  }
+});
+dictEl('dictReadNext').addEventListener('click',function(){
+  var s=dictState;
+  if(!s||s.mode!=='read'||s.phase!=='read') return;
+  stopSpeech();
+  s.idx++; nextDictWord();   /* nextDictWord bumps listenSeq, cancelling any pending read */
+});
 function renderDictTyped(){
   var s=dictState, box=dictEl('dictTyped');
   if(s&&s.typed) box.textContent=s.typed.toUpperCase();
@@ -1928,7 +2187,13 @@ function finishDictation(){
   dictEl('dictReviewWrong').classList.add('hidden');
   dictShow('Result'); dictScroll();
   var total=s.results.length, box=dictEl('dictResultList'); box.innerHTML='';
-  if(s.mode==='seq'){
+  if(s.mode==='read'){
+    /* read-only: no score and the words stay hidden */
+    dictEl('dictResultTitle').textContent='🎉 讀完啦！';
+    dictEl('dictResultScore').textContent='共讀咗 '+s.deck.length+' 隻字';
+    dictEl('dictResultSub').textContent='全部生字讀完晒，聽得好專心，好叻！想再聽多次就撳「再玩一次」。';
+    box.innerHTML='<p class="empty">👂 聽多幾次，啲字就會記得更熟！</p>';
+  }else if(s.mode==='seq'){
     var firstTry=s.results.filter(function(r){ return r.returns===0; }).length;
     var score=total?Math.round(firstTry/total*100):0;
     dictEl('dictResultTitle').textContent=s.isReview?'🎉 錯字再練完成！':'🎉 順序背默完成！';
